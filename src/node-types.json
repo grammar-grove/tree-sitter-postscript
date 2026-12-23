@@ -127,6 +127,22 @@
     "fields": {}
   },
   {
+    "type": "literal",
+    "named": true,
+    "fields": {
+      "name": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "name",
+            "named": true
+          }
+        ]
+      }
+    }
+  },
+  {
     "type": "procedure",
     "named": true,
     "fields": {},
@@ -246,11 +262,11 @@
     "named": true
   },
   {
-    "type": "literal",
+    "type": "literal_string",
     "named": true
   },
   {
-    "type": "literal_string",
+    "type": "name",
     "named": true
   },
   {

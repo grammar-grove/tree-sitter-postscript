@@ -28,59 +28,36 @@
  *
  */
 
-
 module.exports = grammar({
   name: "postscript",
 
-  extras: $ => [
-    $.comment,
-    /\n/,
-    /\r/,
-    /\s/,
-  ],
+  extras: ($) => [$.comment, /\n/, /\r/, /\s/],
 
-  externals: $ => [
-    $.document_structure_comment,
-    $.literal_string,
-    $.hexadecimal_string,
-    $.base85_string,
-    $.numeric,
-  ],
+  externals: ($) => [$.document_structure_comment, $.literal_string, $.hexadecimal_string, $.base85_string, $.numeric],
 
   rules: {
-    document: $ => repeat(choice(
-      $.document_structure_comment,
-      $._element,
-    )),
+    document: ($) => repeat(choice($.document_structure_comment, $._element)),
 
-    _element: $ => choice(
-      $.string,
-      $.numeric,
-      $.array,
-      $.procedure,
-      $.dictionary,
-      $.operator,
-      $.literal,
-    ),
+    _element: ($) => choice($.string, $.numeric, $.array, $.procedure, $.dictionary, $.operator, $.literal),
 
-    array: $ => seq('[', repeat($._element), ']'),
-    procedure: $ => seq('{', repeat($._element), '}'),
-    dictionary: $ => seq('<<', repeat($._element), '>>'),
+    array: ($) => seq("[", repeat($._element), "]"),
+    procedure: ($) => seq("{", repeat($._element), "}"),
+    dictionary: ($) => seq("<<", repeat($._element), ">>"),
 
-    operator: _ => /[!"#$&'*+,\-.0-9:;=?@A-Z^_`a-z|~]+/,
-    literal: _ => /\/\/?[!"#$&'*+,\-.0-9:;=?@A-Z^_`a-z|~]+/,
+    operator: (_) => /[!"#$&'*+,\-.0-9:;=?@A-Z^_`a-z|~]+/,
+    // ~keep Modified by tree-sitter-language-pack (see NOTICE): upstream lexed the
+    // ~keep literal as one token; the `name` child is the name without its leading slash.
+    literal: ($) => seq(/\/\/?/, field("name", alias(token.immediate(/[!"#$&'*+,\-.0-9:;=?@A-Z^_`a-z|~]+/), $.name))),
 
-    string: $ => choice(
-      seq('(', repeat(choice($.literal_string, $.escape_sequence)), ')'),
-      seq('<', repeat($.hexadecimal_string), '>'),
-      seq('<~', repeat($.base85_string), '~>'),
-    ),
+    string: ($) =>
+      choice(
+        seq("(", repeat(choice($.literal_string, $.escape_sequence)), ")"),
+        seq("<", repeat($.hexadecimal_string), ">"),
+        seq("<~", repeat($.base85_string), "~>"),
+      ),
 
-    escape_sequence: _ => choice(
-      /\\[0-9]{1,3}/,
-      /\\[^0-9]/,
-    ),
+    escape_sequence: (_) => choice(/\\[0-9]{1,3}/, /\\[^0-9]/),
 
-    comment: _ => /%.*/,
+    comment: (_) => /%.*/,
   },
 });

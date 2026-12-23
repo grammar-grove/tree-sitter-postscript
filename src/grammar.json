@@ -116,8 +116,29 @@
       "value": "[!\"#$&'*+,\\-.0-9:;=?@A-Z^_`a-z|~]+"
     },
     "literal": {
-      "type": "PATTERN",
-      "value": "\\/\\/?[!\"#$&'*+,\\-.0-9:;=?@A-Z^_`a-z|~]+"
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "PATTERN",
+          "value": "\\/\\/?"
+        },
+        {
+          "type": "FIELD",
+          "name": "name",
+          "content": {
+            "type": "ALIAS",
+            "content": {
+              "type": "IMMEDIATE_TOKEN",
+              "content": {
+                "type": "PATTERN",
+                "value": "[!\"#$&'*+,\\-.0-9:;=?@A-Z^_`a-z|~]+"
+              }
+            },
+            "named": true,
+            "value": "name"
+          }
+        }
+      ]
     },
     "string": {
       "type": "CHOICE",

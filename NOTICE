@@ -1,0 +1,14 @@
+tree-sitter-postscript
+
+This product includes tree-sitter-postscript by Stefan Möding (https://github.com/smoeding/tree-sitter-postscript),
+licensed under the BSD 2-Clause License; see LICENSE-BSD-2-Clause.
+
+Modifications were made to upstream's files at commit d352ed652a2b39cfa1567c1b77a44e275399bacf:
+
+- grammar.js: `literal` has a `name` child, the literal without its leading slash (changed by
+  tree-sitter-language-pack, Kreuzberg, Inc.). The corpus expects the new node.
+- grammar.js, src/scanner.c: formatting.
+- tree-sitter.json: metadata updated. The files under src/ other than scanner.c are regenerated.
+
+queries/tags.scm is not part of upstream's work and is licensed under the MIT License; see LICENSE, which also covers
+the modifications listed above.

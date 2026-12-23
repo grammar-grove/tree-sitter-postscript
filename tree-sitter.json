@@ -1,35 +1,21 @@
 {
+  "$schema": "https://tree-sitter.github.io/tree-sitter/assets/schemas/config.schema.json",
   "grammars": [
     {
       "name": "postscript",
       "camelcase": "PostScript",
+      "title": "PostScript",
       "scope": "source.postscript",
-      "file-types": [
-        "ps"
-      ],
-      "injection-regex": "^postscript$"
+      "file-types": ["ps", "eps"],
+      "injection-regex": "^postscript$",
+      "tags": "queries/tags.scm"
     }
   ],
   "metadata": {
-    "version": "1.3.0",
-    "license": "BSD-2-Clause",
+    "version": "2.0.0",
+    "license": "BSD-2-Clause AND MIT",
     "description": "PostScript grammar for tree-sitter",
-    "authors": [
-      {
-        "name": "Stefan Möding",
-        "email": "stm@kill-9.net"
-      }
-    ],
-    "links": {
-      "repository": "https://github.com/smoeding/tree-sitter-postscript"
-    }
-  },
-  "bindings": {
-    "c": true,
-    "go": true,
-    "node": true,
-    "python": true,
-    "rust": true,
-    "swift": true
+    "authors": [{ "name": "Stefan Möding", "email": "stm@kill-9.net" }],
+    "links": { "repository": "https://github.com/grammar-grove/tree-sitter-postscript" }
   }
 }

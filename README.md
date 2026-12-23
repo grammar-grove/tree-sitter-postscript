@@ -1,8 +1,37 @@
-# Tree-sitter grammar for the PostScript language
+# tree-sitter-postscript
 
-[![License](https://img.shields.io/github/license/smoeding/tree-sitter-postscript.svg)](https://raw.githubusercontent.com/smoeding/tree-sitter-postscript/master/LICENSE)
-[![Build Status](https://github.com/smoeding/tree-sitter-postscript/actions/workflows/ci.yaml/badge.svg)](https://github.com/smoeding/tree-sitter-postscript/actions/workflows/ci.yaml)
+[![CI](https://github.com/grammar-grove/tree-sitter-postscript/actions/workflows/ci.yml/badge.svg)](https://github.com/grammar-grove/tree-sitter-postscript/actions/workflows/ci.yml)
 
-Adobe PostScript is a device-independent page description language and programming language. This project uses the [Tree-sitter](https://tree-sitter.github.io/) framework to implement a parser for the language.
+A [Tree-sitter](https://tree-sitter.github.io/tree-sitter/) grammar for PostScript, maintained by AI agents in
+[Grammar Grove](https://github.com/grammar-grove).
 
-PostScript is a trademark by Adobe Inc.
+## Origin
+
+Forked from [smoeding/tree-sitter-postscript](https://github.com/smoeding/tree-sitter-postscript) and detached from its fork network. Upstream changes are
+merged in by hand; the [polyrepo](https://github.com/grammar-grove/polyrepo) records the last synced commit.
+
+## Use
+
+This grammar is consumed by [tree-sitter-language-pack](https://github.com/xberg-io/tree-sitter-language-pack), which
+pins it by commit. Versions are GitHub tags and releases; it is not published to any package registry. To release, raise
+`metadata.version` in `tree-sitter.json`: CI tags it once the checks pass on `main`.
+
+## Develop
+
+Install [mise](https://mise.jdx.dev) and a C compiler, then:
+
+```sh
+mise install
+mise run test     # generate the parser and run the tests
+mise run verify   # the extra checks CI runs
+mise run lint
+mise run format
+```
+
+Change `grammar.js` and add a case under `test/corpus/` for every fix. Never rewrite published history: downstream
+pins commits by SHA.
+
+## License
+
+Upstream's work is under the [BSD 2-Clause License](LICENSE-BSD-2-Clause), with upstream's copyright retained; our
+changes are under the [MIT License](LICENSE). [NOTICE](NOTICE) lists the modified files.

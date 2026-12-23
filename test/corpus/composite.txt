@@ -4,7 +4,8 @@ procedure
 /mmx {2.8346 mul} bind def
 --------------------------------------------------------------------------------
 (document
-  (literal)
+  (literal
+    (name))
   (procedure
     (numeric)
     (operator))
@@ -53,7 +54,8 @@ dict with one key
 --------------------------------------------------------------------------------
 (document
   (dictionary
-    (literal)
+    (literal
+    (name))
     (numeric)))
 
 ================================================================================
@@ -63,7 +65,9 @@ dict with two keys
 --------------------------------------------------------------------------------
 (document
   (dictionary
-    (literal)
+    (literal
+    (name))
     (numeric)
-    (literal)
+    (literal
+    (name))
     (numeric)))
