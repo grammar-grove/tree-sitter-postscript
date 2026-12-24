@@ -1,6 +1,8 @@
 ; PostScript (`.ps`, `.eps`). `/name {...} def` (optionally `bind def`) defines a procedure and
 ; `/name value def` a variable; the name is the literal without its slash. Every executed name
 ; is a call: PostScript does not distinguish operators, procedures and variable lookups.
+;
+; `@local.scope` and `@local.reference` only anchor the predicates: `tree-sitter tags` rejects private `@_name` captures.
 
 (_
   (literal
@@ -8,8 +10,8 @@
   .
   (procedure)
   .
-  (operator) @_def
-  (#eq? @_def "def"))
+  (operator) @local.scope
+  (#eq? @local.scope "def"))
 
 (_
   (literal
@@ -17,11 +19,11 @@
   .
   (procedure)
   .
-  (operator) @_bind
+  (operator) @local.reference
   .
-  (operator) @_def
-  (#eq? @_bind "bind")
-  (#eq? @_def "def"))
+  (operator) @local.scope
+  (#eq? @local.reference "bind")
+  (#eq? @local.scope "def"))
 
 (_
   (literal
@@ -35,7 +37,7 @@
     (literal)
   ]
   .
-  (operator) @_def
-  (#eq? @_def "def"))
+  (operator) @local.scope
+  (#eq? @local.scope "def"))
 
 (operator) @name @reference.call
