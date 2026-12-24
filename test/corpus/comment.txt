@@ -76,3 +76,48 @@ vmstatus
   (operator)
   (document_structure_comment)
   (document_structure_comment))
+==================
+comment before a number
+==================
+
+% answer
+42
+  %% indented, so an ordinary comment
+3.5
+
+---
+
+(document
+  (comment)
+  (numeric)
+  (comment)
+  (numeric))
+
+==================
+names that resemble numbers
+==================
+
+. +. +-5 2#2 16#1G foo\bar
+
+---
+
+(document
+  (operator)
+  (operator)
+  (operator)
+  (operator)
+  (operator)
+  (operator))
+==================
+bare carriage returns end lines
+==================
+
+%!PS% note%%EOF7
+
+---
+
+(document
+  (document_structure_comment)
+  (comment)
+  (document_structure_comment)
+  (numeric))

@@ -31,23 +31,49 @@
 module.exports = grammar({
   name: "postscript",
 
-  extras: ($) => [$.comment, /\n/, /\r/, /\s/],
+  // ~keep NUL and Ctrl-D are job-control bytes that surround many printer files.
+  extras: ($) => [$.comment, /[\s\x00\x04]/],
 
-  externals: ($) => [$.document_structure_comment, $.literal_string, $.hexadecimal_string, $.base85_string, $.numeric],
+  externals: ($) => [
+    $.document_structure_comment,
+    $.literal_string,
+    $.hexadecimal_string,
+    $.base85_string,
+    $.numeric,
+    $._array_start,
+    $._dictionary_start,
+  ],
 
   rules: {
     document: ($) => repeat(choice($.document_structure_comment, $._element)),
 
-    _element: ($) => choice($.string, $.numeric, $.array, $.procedure, $.dictionary, $.operator, $.literal),
+    _element: ($) =>
+      choice(
+        $.string,
+        $.numeric,
+        $.array,
+        $.procedure,
+        $.dictionary,
+        $.operator,
+        alias($._mark, $.operator),
+        $.literal,
+      ),
 
-    array: ($) => seq("[", repeat($._element), "]"),
+    // ~keep `[`, `]`, `<<` and `>>` are ordinary operators: `{ [ } bind`, `{ ] } forall` and
+    // ~keep `[ ... pdfmark` are legal. The scanner looks ahead for the partner: a balanced pair is a
+    // ~keep composite object, a lone mark an operator. A closing mark always closes the open composite.
+    array: ($) => seq(alias($._array_start, "["), repeat($._element), "]"),
     procedure: ($) => seq("{", repeat($._element), "}"),
-    dictionary: ($) => seq("<<", repeat($._element), ">>"),
+    dictionary: ($) => seq(alias($._dictionary_start, "<<"), repeat($._element), ">>"),
 
-    operator: (_) => /[!"#$&'*+,\-.0-9:;=?@A-Z^_`a-z|~]+/,
+    _mark: (_) => prec(-1, choice("[", "]", "<<", ">>")),
+
+    // ~keep A name is any run of regular characters: everything but white space and delimiters.
+    operator: (_) => /[^ \t\r\n\f\x00\x04()<>\[\]{}\/%]+/,
     // ~keep Modified by tree-sitter-language-pack (see NOTICE): upstream lexed the
     // ~keep literal as one token; the `name` child is the name without its leading slash.
-    literal: ($) => seq(/\/\/?/, field("name", alias(token.immediate(/[!"#$&'*+,\-.0-9:;=?@A-Z^_`a-z|~]+/), $.name))),
+    literal: ($) =>
+      seq(/\/\/?/, optional(field("name", alias(token.immediate(/[^ \t\r\n\f\x00\x04()<>\[\]{}\/%]+/), $.name)))),
 
     string: ($) =>
       choice(
@@ -58,6 +84,6 @@ module.exports = grammar({
 
     escape_sequence: (_) => choice(/\\[0-9]{1,3}/, /\\[^0-9]/),
 
-    comment: (_) => /%.*/,
+    comment: (_) => /%[^\r\n\f]*/,
   },
 });

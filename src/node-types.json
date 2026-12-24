@@ -132,7 +132,7 @@
     "fields": {
       "name": {
         "multiple": false,
-        "required": true,
+        "required": false,
         "types": [
           {
             "type": "name",
@@ -141,6 +141,11 @@
         ]
       }
     }
+  },
+  {
+    "type": "operator",
+    "named": true,
+    "fields": {}
   },
   {
     "type": "procedure",
@@ -271,10 +276,6 @@
   },
   {
     "type": "numeric",
-    "named": true
-  },
-  {
-    "type": "operator",
     "named": true
   },
   {

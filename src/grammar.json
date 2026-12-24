@@ -46,6 +46,15 @@
           "name": "operator"
         },
         {
+          "type": "ALIAS",
+          "content": {
+            "type": "SYMBOL",
+            "name": "_mark"
+          },
+          "named": true,
+          "value": "operator"
+        },
+        {
           "type": "SYMBOL",
           "name": "literal"
         }
@@ -55,7 +64,12 @@
       "type": "SEQ",
       "members": [
         {
-          "type": "STRING",
+          "type": "ALIAS",
+          "content": {
+            "type": "SYMBOL",
+            "name": "_array_start"
+          },
+          "named": false,
           "value": "["
         },
         {
@@ -95,7 +109,12 @@
       "type": "SEQ",
       "members": [
         {
-          "type": "STRING",
+          "type": "ALIAS",
+          "content": {
+            "type": "SYMBOL",
+            "name": "_dictionary_start"
+          },
+          "named": false,
           "value": "<<"
         },
         {
@@ -111,9 +130,34 @@
         }
       ]
     },
+    "_mark": {
+      "type": "PREC",
+      "value": -1,
+      "content": {
+        "type": "CHOICE",
+        "members": [
+          {
+            "type": "STRING",
+            "value": "["
+          },
+          {
+            "type": "STRING",
+            "value": "]"
+          },
+          {
+            "type": "STRING",
+            "value": "<<"
+          },
+          {
+            "type": "STRING",
+            "value": ">>"
+          }
+        ]
+      }
+    },
     "operator": {
       "type": "PATTERN",
-      "value": "[!\"#$&'*+,\\-.0-9:;=?@A-Z^_`a-z|~]+"
+      "value": "[^ \\t\\r\\n\\f\\x00\\x04()<>\\[\\]{}\\/%]+"
     },
     "literal": {
       "type": "SEQ",
@@ -123,20 +167,28 @@
           "value": "\\/\\/?"
         },
         {
-          "type": "FIELD",
-          "name": "name",
-          "content": {
-            "type": "ALIAS",
-            "content": {
-              "type": "IMMEDIATE_TOKEN",
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "FIELD",
+              "name": "name",
               "content": {
-                "type": "PATTERN",
-                "value": "[!\"#$&'*+,\\-.0-9:;=?@A-Z^_`a-z|~]+"
+                "type": "ALIAS",
+                "content": {
+                  "type": "IMMEDIATE_TOKEN",
+                  "content": {
+                    "type": "PATTERN",
+                    "value": "[^ \\t\\r\\n\\f\\x00\\x04()<>\\[\\]{}\\/%]+"
+                  }
+                },
+                "named": true,
+                "value": "name"
               }
             },
-            "named": true,
-            "value": "name"
-          }
+            {
+              "type": "BLANK"
+            }
+          ]
         }
       ]
     },
@@ -229,7 +281,7 @@
     },
     "comment": {
       "type": "PATTERN",
-      "value": "%.*"
+      "value": "%[^\\r\\n\\f]*"
     }
   },
   "extras": [
@@ -239,15 +291,7 @@
     },
     {
       "type": "PATTERN",
-      "value": "\\n"
-    },
-    {
-      "type": "PATTERN",
-      "value": "\\r"
-    },
-    {
-      "type": "PATTERN",
-      "value": "\\s"
+      "value": "[\\s\\x00\\x04]"
     }
   ],
   "conflicts": [],
@@ -272,6 +316,14 @@
     {
       "type": "SYMBOL",
       "name": "numeric"
+    },
+    {
+      "type": "SYMBOL",
+      "name": "_array_start"
+    },
+    {
+      "type": "SYMBOL",
+      "name": "_dictionary_start"
     }
   ],
   "inline": [],

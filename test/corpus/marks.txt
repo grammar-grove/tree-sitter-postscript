@@ -1,0 +1,88 @@
+==================
+lone marks are operators
+==================
+
+{ [ } { ] } { >> } [ .args { pop ] } <<
+
+---
+
+(document
+  (procedure
+    (operator))
+  (procedure
+    (operator))
+  (procedure
+    (operator))
+  (operator)
+  (operator)
+  (procedure
+    (operator)
+    (operator))
+  (operator))
+
+==================
+pdfmark has no closing bracket
+==================
+
+[ /Title (a ] b) /OUT pdfmark
+[ /x [ 1 ] /DOCINFO pdfmark
+
+---
+
+(document
+  (operator)
+  (literal
+    (name))
+  (string
+    (literal_string))
+  (literal
+    (name))
+  (operator)
+  (operator)
+  (literal
+    (name))
+  (array
+    (numeric))
+  (literal
+    (name))
+  (operator))
+
+==================
+brackets hidden in strings, comments and procedures
+==================
+
+[ (]) <5d> <~]~> { ] } % ]
+]
+<< /k [ (>>) ] >>
+
+---
+
+(document
+  (array
+    (string
+      (literal_string))
+    (string
+      (hexadecimal_string))
+    (string
+      (base85_string))
+    (procedure
+      (operator))
+    (comment))
+  (dictionary
+    (literal
+      (name))
+    (array
+      (string
+        (literal_string)))))
+
+==================
+lone slash
+==================
+
+/ pop
+
+---
+
+(document
+  (literal)
+  (operator))

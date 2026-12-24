@@ -28,7 +28,6 @@
  *
  **************************************************************************/
 
-#include <ctype.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -47,6 +46,8 @@ enum TokenType {
     HEXADECIMAL_STRING,
     BASE85_STRING,
     NUMERIC,
+    ARRAY_START,
+    DICTIONARY_START,
 };
 
 /**
@@ -59,67 +60,79 @@ typedef struct ScannerState {
 } ScannerState;
 
 /**
- * Skip over all following whitespace characters.
+ * PostScript white space, including the NUL and Ctrl-D bytes of printer jobs.
  */
 
-static void skip_whitespace(TSLexer *lexer) {
-    while ((!lexer->eof(lexer)) && (isspace(lexer->lookahead))) {
+static bool is_space(int32_t ch) {
+    return ch == ' ' || ch == '\t' || ch == '\r' || ch == '\n' || ch == '\f' || ch == '\v' || ch == 0 || ch == 4;
+}
+
+static bool is_digit(int32_t ch) { return ch >= '0' && ch <= '9'; }
+
+/**
+ * Skip over all following white space. Returns whether the next character
+ * starts a line; a bare carriage return or a form feed ends one too.
+ */
+
+static bool skip_whitespace(TSLexer *lexer) {
+    int32_t last = -1;
+
+    while ((!lexer->eof(lexer)) && (is_space(lexer->lookahead))) {
+        last = lexer->lookahead;
         lexer->advance(lexer, true);
     }
+
+    // get_column walks back to the start of the line, so ask only for a '%'.
+    if (lexer->lookahead != '%')
+        return false;
+
+    // A Ctrl-D ahead of the header does not take it off the start of the line.
+    return last == '\r' || last == '\n' || last == '\f' || last == 4 || lexer->get_column(lexer) == 0;
 }
 
 /**
  * Test for a delimiting character.
  */
 
-static bool isdelimiter(char ch) {
+static bool isdelimiter(int32_t ch) {
     switch (ch) {
-    case U'%':
-    case U'/':
-    case U'(':
-    case U')':
-    case U'[':
-    case U']':
-    case U'{':
-    case U'}':
-    case U'<':
-    case U'>':
+    case '%':
+    case '/':
+    case '(':
+    case ')':
+    case '[':
+    case ']':
+    case '{':
+    case '}':
+    case '<':
+    case '>':
         return true;
     default:
-        return isspace(ch);
+        return is_space(ch);
     }
 }
 
 /**
- * Scan a structure comment.
+ * Scan a structure comment. The lexer is on a '%' at the start of a line.
  */
 
 static bool document_structure_comment(TSLexer *lexer) {
     bool found_dsc = false;
 
-    skip_whitespace(lexer);
+    lexer->advance(lexer, false);
 
-    // We are done if the end of file is reached
-    if (lexer->eof(lexer))
-        return false;
-
-    // Structure comments can only start at the beginning of a line.
-    if ((lexer->lookahead == U'%') && (lexer->get_column(lexer) == 0)) {
+    if (lexer->lookahead == '!') {
+        found_dsc = true;
+    } else if (lexer->lookahead == '%') {
         lexer->advance(lexer, false);
+        found_dsc = (lexer->lookahead == '+') || (lexer->lookahead == '?') ||
+                    (lexer->lookahead >= 'A' && lexer->lookahead <= 'Z');
+    }
 
-        if (lexer->lookahead == U'!') {
-            lexer->advance(lexer, false);
-            found_dsc = true;
-        } else if (lexer->lookahead == U'%') {
-            lexer->advance(lexer, false);
-            found_dsc = (lexer->lookahead == U'+') || (lexer->lookahead == U'?') ||
-                        (isalpha(lexer->lookahead) && isupper(lexer->lookahead));
-        }
-
-        // Skip until the end of the line is reached.
-        while ((!lexer->eof(lexer)) && (lexer->lookahead != U'\r') && (lexer->lookahead != U'\n')) {
-            lexer->advance(lexer, false);
-        }
+    // Skip until the end of the line is reached.
+    while (found_dsc && (!lexer->eof(lexer)) && (lexer->lookahead != '\r') && (lexer->lookahead != '\n') &&
+           (lexer->lookahead != '\f')) {
+        lexer->advance(lexer, false);
     }
 
     return found_dsc;
@@ -167,9 +180,8 @@ static bool literal_string(TSLexer *lexer, ScannerState *state) {
 static bool hexadecimal_string(TSLexer *lexer) {
     bool has_content = false;
 
-    skip_whitespace(lexer);
-
-    while ((!lexer->eof(lexer)) && (isxdigit(lexer->lookahead))) {
+    while ((!lexer->eof(lexer)) && (is_digit(lexer->lookahead) || (lexer->lookahead >= 'a' && lexer->lookahead <= 'f') ||
+                                   (lexer->lookahead >= 'A' && lexer->lookahead <= 'F'))) {
         lexer->advance(lexer, false);
         has_content = true;
     }
@@ -183,9 +195,6 @@ static bool hexadecimal_string(TSLexer *lexer) {
  */
 
 static bool base85_string(TSLexer *lexer) {
-
-    skip_whitespace(lexer);
-
     for (bool has_content = false;; has_content = true) {
         // We are done if the end of file is reached
         if (lexer->eof(lexer))
@@ -199,130 +208,217 @@ static bool base85_string(TSLexer *lexer) {
 }
 
 /**
- * Scan for a radix number.
+ * Consume a run of digits valid in the given base and return its length.
+ */
+
+static unsigned digits(TSLexer *lexer, unsigned base) {
+    unsigned count = 0;
+
+    for (;; count++) {
+        int32_t ch = lexer->lookahead;
+        unsigned value;
+
+        if (is_digit(ch))
+            value = ch - '0';
+        else if (ch >= 'a' && ch <= 'z')
+            value = ch - 'a' + 10;
+        else if (ch >= 'A' && ch <= 'Z')
+            value = ch - 'A' + 10;
+        else
+            return count;
+
+        if (value >= base)
+            return count;
+
+        lexer->advance(lexer, false);
+    }
+}
+
+static bool at_delimiter(TSLexer *lexer) { return lexer->eof(lexer) || isdelimiter(lexer->lookahead); }
+
+/**
+ * Scan for an integer, real or radix number. Anything else is a name, so the
+ * number must reach a delimiter.
  */
 
 static bool numeric(TSLexer *lexer) {
     bool has_sign = false;
-    bool valid_number = true;
-    bool valid_radix = false;
-    bool valid_exponent = false;
-    unsigned int base = 0;
+    unsigned base = 0;
+    unsigned count = 0;
 
-    typedef enum NumericState {
-        SIGN,
-        INTEGER,
-        RADIX,
-        REAL,
-        MAGNITUDE,
-        EXPONENT,
-    } NumericState;
+    if ((lexer->lookahead == '+') || (lexer->lookahead == '-')) {
+        lexer->advance(lexer, false);
+        has_sign = true;
+    }
 
-    skip_whitespace(lexer);
+    while (is_digit(lexer->lookahead)) {
+        if (base <= 36)
+            base = (base * 10) + (lexer->lookahead - '0');
+        lexer->advance(lexer, false);
+        count++;
+    }
 
-    // We are done if the end of file is reached
-    if (lexer->eof(lexer))
+    if (lexer->lookahead == '#') {
+        if (has_sign || (count == 0) || (base < 2) || (base > 36))
+            return false;
+        lexer->advance(lexer, false);
+        return (digits(lexer, base) > 0) && at_delimiter(lexer);
+    }
+
+    if (lexer->lookahead == '.') {
+        lexer->advance(lexer, false);
+        count += digits(lexer, 10);
+    }
+
+    if (count == 0)
         return false;
 
-    for (NumericState state = SIGN;;) {
-        switch (state) {
-        case SIGN:
-            if ((lexer->lookahead == U'+') || (lexer->lookahead == U'-')) {
-                lexer->advance(lexer, false);
-                has_sign = true;
-            } else if (isdigit(lexer->lookahead)) {
-                state = INTEGER;
-            } else if (lexer->lookahead == U'.') {
-                lexer->advance(lexer, false);
-                state = REAL;
-            } else {
-                return false;
-            }
-            break;
+    if ((lexer->lookahead == 'e') || (lexer->lookahead == 'E')) {
+        lexer->advance(lexer, false);
+        if ((lexer->lookahead == '+') || (lexer->lookahead == '-'))
+            lexer->advance(lexer, false);
+        if (digits(lexer, 10) == 0)
+            return false;
+    }
 
-        case INTEGER:
-            if ((lexer->eof(lexer)) || (isdelimiter(lexer->lookahead))) {
-                return valid_number;
-            } else if (isdigit(lexer->lookahead)) {
-                if (base <= 36) {
-                    base *= 10;
-                    base += (lexer->lookahead - U'0');
+    return at_delimiter(lexer);
+}
+
+/**
+ * Skip a literal string, the lexer being on its opening parenthesis.
+ */
+
+static void skip_string(TSLexer *lexer) {
+    unsigned depth = 0;
+
+    while (!lexer->eof(lexer)) {
+        int32_t ch = lexer->lookahead;
+        lexer->advance(lexer, false);
+
+        if (ch == '\\' && !lexer->eof(lexer))
+            lexer->advance(lexer, false);
+        else if (ch == '(')
+            depth++;
+        else if (ch == ')' && --depth == 0)
+            return;
+    }
+}
+
+static void skip_past(TSLexer *lexer, int32_t end) {
+    while (!lexer->eof(lexer) && lexer->lookahead != end)
+        lexer->advance(lexer, false);
+}
+
+/**
+ * Consume a name and report whether it is `pdfmark`, which consumes a mark
+ * that never gets a closing bracket.
+ */
+
+static bool is_pdfmark(TSLexer *lexer) {
+    const char *word = "pdfmark";
+    unsigned length = 0;
+    bool match = true;
+
+    for (; !at_delimiter(lexer); length++) {
+        match = match && length < 7 && lexer->lookahead == word[length];
+        lexer->advance(lexer, false);
+    }
+
+    return match && length == 7;
+}
+
+/**
+ * Look ahead for the partner of an opening `[` or `<<` within the same
+ * procedure. Brackets nest; `{ }` hide what they contain.
+ */
+
+static bool has_partner(TSLexer *lexer, bool dictionary) {
+    unsigned braces = 0;
+    unsigned brackets = 0;
+    unsigned dictionaries = 0;
+
+    while (!lexer->eof(lexer)) {
+        int32_t ch = lexer->lookahead;
+
+        if (is_space(ch)) {
+            lexer->advance(lexer, false);
+            continue;
+        }
+
+        if (!isdelimiter(ch)) {
+            if (is_pdfmark(lexer) && braces == 0 && !dictionary && brackets == 0)
+                return false;
+            continue;
+        }
+
+        if (ch == '(') {
+            skip_string(lexer);
+            continue;
+        }
+
+        lexer->advance(lexer, false);
+
+        switch (ch) {
+        case '%':
+            while (!lexer->eof(lexer) && lexer->lookahead != '\r' && lexer->lookahead != '\n' &&
+                   lexer->lookahead != '\f')
+                lexer->advance(lexer, false);
+            break;
+        case '{':
+            braces++;
+            break;
+        case '}':
+            if (braces == 0)
+                return false;
+            braces--;
+            break;
+        case '[':
+            if (braces == 0)
+                brackets++;
+            break;
+        case ']':
+            if (braces > 0)
+                break;
+            if (brackets > 0)
+                brackets--;
+            else
+                return !dictionary;
+            break;
+        case '<':
+            if (lexer->lookahead == '<') {
+                lexer->advance(lexer, false);
+                if (braces == 0)
+                    dictionaries++;
+            } else {
+                // A hexadecimal or ASCII85 string, the latter ending in `~>`.
+                if (lexer->lookahead == '~') {
+                    lexer->advance(lexer, false);
+                    skip_past(lexer, '~');
+                    if (!lexer->eof(lexer))
+                        lexer->advance(lexer, false);
                 }
-
-                lexer->advance(lexer, false);
-                valid_number = true;
-            } else if (lexer->lookahead == U'#') {
-                lexer->advance(lexer, false);
-                state = RADIX;
-            } else if (lexer->lookahead == U'.') {
-                lexer->advance(lexer, false);
-                state = REAL;
-            } else if (tolower(lexer->lookahead) == U'e') {
-                lexer->advance(lexer, false);
-                state = MAGNITUDE;
-            } else {
-                return false;
+                skip_past(lexer, '>');
+                if (!lexer->eof(lexer))
+                    lexer->advance(lexer, false);
             }
             break;
-
-        case RADIX:
-            if ((base < 2) || (base > 36) || has_sign)
-                return false;
-
-            if ((lexer->eof(lexer)) || (isdelimiter(lexer->lookahead))) {
-                return valid_radix;
-            } else if (isdigit(lexer->lookahead)) {
-                // Check if the character value is valid wrt the base
-                if ((lexer->lookahead - U'0') > base)
-                    return false;
-
-                lexer->advance(lexer, false);
-                valid_radix = true;
-            } else if (isalpha(lexer->lookahead)) {
-                // Check if the character value is valid wrt the base
-                if ((tolower(lexer->lookahead) - U'a' + 10) > base)
-                    return false;
-
-                lexer->advance(lexer, false);
-                valid_radix = true;
-            } else {
-                return false;
-            }
+        case '>':
+            if (lexer->lookahead != '>')
+                break;
+            lexer->advance(lexer, false);
+            if (braces > 0)
+                break;
+            if (dictionaries > 0)
+                dictionaries--;
+            else if (dictionary && brackets == 0)
+                return true;
             break;
-
-        case REAL:
-            if ((lexer->eof(lexer)) || (isdelimiter(lexer->lookahead))) {
-                return valid_number;
-            } else if (isdigit(lexer->lookahead)) {
-                lexer->advance(lexer, false);
-                valid_number = true;
-            } else if (tolower(lexer->lookahead) == U'e') {
-                lexer->advance(lexer, false);
-                state = MAGNITUDE;
-            } else {
-                return false;
-            }
-            break;
-
-        case MAGNITUDE:
-            if ((lexer->lookahead == U'+') || (lexer->lookahead == U'-')) {
-                lexer->advance(lexer, false);
-            }
-            state = EXPONENT;
-            // fall thru
-
-        case EXPONENT:
-            if ((lexer->eof(lexer)) || (isdelimiter(lexer->lookahead))) {
-                return valid_number && valid_exponent;
-            } else if (isdigit(lexer->lookahead)) {
-                lexer->advance(lexer, false);
-                valid_exponent = true;
-            } else {
-                return false;
-            }
+        default:
             break;
         }
     }
+
+    return false;
 }
 
 /**
@@ -385,39 +481,55 @@ bool tree_sitter_postscript_external_scanner_scan(void *payload, TSLexer *lexer,
                                                   const bool *valid_symbols) {
     ScannerState *state = (ScannerState *)payload;
 
-    if (valid_symbols[DOCUMENT_STRUCTURE_COMMENT]) {
-        if (document_structure_comment(lexer)) {
-            lexer->result_symbol = DOCUMENT_STRUCTURE_COMMENT;
-            return true;
-        }
+    // White space and '%' are content inside a literal string. During error
+    // recovery every token is valid, and a string cannot be told apart.
+    if (valid_symbols[LITERAL_STRING] && !valid_symbols[NUMERIC]) {
+        lexer->result_symbol = LITERAL_STRING;
+        return literal_string(lexer, state);
     }
 
-    if (valid_symbols[LITERAL_STRING]) {
-        if (literal_string(lexer, state)) {
-            lexer->result_symbol = LITERAL_STRING;
-            return true;
-        }
+    bool line_start = skip_whitespace(lexer);
+
+    if (lexer->eof(lexer))
+        return false;
+
+    // A comment that is not a structure comment is left to the internal lexer.
+    if (lexer->lookahead == '%') {
+        lexer->result_symbol = DOCUMENT_STRUCTURE_COMMENT;
+        return line_start && valid_symbols[DOCUMENT_STRUCTURE_COMMENT] && document_structure_comment(lexer);
     }
 
-    if (valid_symbols[HEXADECIMAL_STRING]) {
-        if (hexadecimal_string(lexer)) {
-            lexer->result_symbol = HEXADECIMAL_STRING;
-            return true;
-        }
+    // Without a partner the mark is left to the internal lexer, as an operator.
+    if (lexer->lookahead == '[' && valid_symbols[ARRAY_START]) {
+        lexer->advance(lexer, false);
+        lexer->mark_end(lexer);
+        lexer->result_symbol = ARRAY_START;
+        return has_partner(lexer, false);
     }
 
-    if (valid_symbols[BASE85_STRING]) {
-        if (base85_string(lexer)) {
-            lexer->result_symbol = BASE85_STRING;
-            return true;
-        }
+    if (lexer->lookahead == '<' && valid_symbols[DICTIONARY_START]) {
+        lexer->advance(lexer, false);
+        if (lexer->lookahead != '<')
+            return false;
+        lexer->advance(lexer, false);
+        lexer->mark_end(lexer);
+        lexer->result_symbol = DICTIONARY_START;
+        return has_partner(lexer, true);
+    }
+
+    if (valid_symbols[HEXADECIMAL_STRING] && !valid_symbols[NUMERIC]) {
+        lexer->result_symbol = HEXADECIMAL_STRING;
+        return hexadecimal_string(lexer);
+    }
+
+    if (valid_symbols[BASE85_STRING] && !valid_symbols[NUMERIC]) {
+        lexer->result_symbol = BASE85_STRING;
+        return base85_string(lexer);
     }
 
     if (valid_symbols[NUMERIC]) {
-        if (numeric(lexer)) {
-            lexer->result_symbol = NUMERIC;
-            return true;
-        }
+        lexer->result_symbol = NUMERIC;
+        return numeric(lexer);
     }
 
     return false;
