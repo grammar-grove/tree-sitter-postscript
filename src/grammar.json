@@ -57,8 +57,51 @@
         {
           "type": "SYMBOL",
           "name": "literal"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "_eexec"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "data"
         }
       ]
+    },
+    "_eexec": {
+      "type": "PREC_RIGHT",
+      "value": 0,
+      "content": {
+        "type": "SEQ",
+        "members": [
+          {
+            "type": "ALIAS",
+            "content": {
+              "type": "STRING",
+              "value": "eexec"
+            },
+            "named": true,
+            "value": "operator"
+          },
+          {
+            "type": "CHOICE",
+            "members": [
+              {
+                "type": "ALIAS",
+                "content": {
+                  "type": "SYMBOL",
+                  "name": "_eexec_data"
+                },
+                "named": true,
+                "value": "data"
+              },
+              {
+                "type": "BLANK"
+              }
+            ]
+          }
+        ]
+      }
     },
     "array": {
       "type": "SEQ",
@@ -151,6 +194,10 @@
           {
             "type": "STRING",
             "value": ">>"
+          },
+          {
+            "type": "SYMBOL",
+            "name": "_unpaired_mark"
           }
         ]
       }
@@ -177,8 +224,12 @@
                 "content": {
                   "type": "IMMEDIATE_TOKEN",
                   "content": {
-                    "type": "PATTERN",
-                    "value": "[^ \\t\\r\\n\\f\\x00\\x04()<>\\[\\]{}\\/%]+"
+                    "type": "PREC",
+                    "value": 1,
+                    "content": {
+                      "type": "PATTERN",
+                      "value": "[^ \\t\\r\\n\\f\\x00\\x04()<>\\[\\]{}\\/%]+"
+                    }
                   }
                 },
                 "named": true,
@@ -282,12 +333,20 @@
     "comment": {
       "type": "PATTERN",
       "value": "%[^\\r\\n\\f]*"
+    },
+    "job_control": {
+      "type": "PATTERN",
+      "value": "\\x1b%-12345X([ \\t\\r\\n]*@PJL[^\\r\\n]*)*"
     }
   },
   "extras": [
     {
       "type": "SYMBOL",
       "name": "comment"
+    },
+    {
+      "type": "SYMBOL",
+      "name": "job_control"
     },
     {
       "type": "PATTERN",
@@ -324,6 +383,18 @@
     {
       "type": "SYMBOL",
       "name": "_dictionary_start"
+    },
+    {
+      "type": "SYMBOL",
+      "name": "_unpaired_mark"
+    },
+    {
+      "type": "SYMBOL",
+      "name": "_eexec_data"
+    },
+    {
+      "type": "SYMBOL",
+      "name": "data"
     }
   ],
   "inline": [],

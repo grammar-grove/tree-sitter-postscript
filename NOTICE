@@ -8,7 +8,8 @@ Modifications were made to upstream's files at commit d352ed652a2b39cfa1567c1b77
 - grammar.js: `literal` has a `name` child, the literal without its leading slash (changed by
   tree-sitter-language-pack, Kreuzberg, Inc.). The corpus expects the new node.
 - grammar.js, src/scanner.c: formatting; unpaired `[`, `]`, `<<` and `>>` are operators; names, numbers, structure
-  comments and line endings follow the language more closely.
+  comments and line endings follow the language more closely; `eexec` text and XMP packets are `data`, PJL wrappers
+  are `job_control`, and a run of unpaired marks is read once.
 - tree-sitter.json: metadata updated. The files under src/ other than scanner.c are regenerated.
 
 queries/tags.scm is not part of upstream's work and is licensed under the MIT License; see LICENSE, which also covers

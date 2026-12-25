@@ -33,11 +33,13 @@ pins commits by SHA.
 
 ## Known limitations
 
-- Data read inline by the running program (`currentfile` filters, `eexec` font sections, XMP packets after
-  `ReadByPDFMark`, `%%BeginData` blocks, PJL wrappers) is parsed as PostScript and usually gives errors. Where it
-  ends is only known by executing the program.
-- A `[` or `<<` is a composite object only if its partner is in the same procedure; otherwise it is an operator. Finding
-  the partner reads ahead, so thousands of unclosed marks outside `[ ... pdfmark` parse in quadratic time.
+- Data read inline by the running program is parsed as PostScript and can give errors: image data after an
+  `image` or `currentfile ... filter` call, and `%%BeginData` sections, which hold both the call and its data. Where it
+  ends is only known by executing the program. Only `eexec` text on the following lines and XMP packets are
+  recognized, as `data`.
+- A `[` or `<<` is a composite object only if its partner is in the same procedure; otherwise it is an operator.
+  Finding the partner reads ahead. A run of unclosed marks is read once, but thousands of unclosed marks mixed with
+  closed ones, outside `[ ... pdfmark`, parse in quadratic time.
 
 ## License
 

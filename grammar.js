@@ -32,7 +32,7 @@ module.exports = grammar({
   name: "postscript",
 
   // ~keep NUL and Ctrl-D are job-control bytes that surround many printer files.
-  extras: ($) => [$.comment, /[\s\x00\x04]/],
+  extras: ($) => [$.comment, $.job_control, /[\s\x00\x04]/],
 
   externals: ($) => [
     $.document_structure_comment,
@@ -42,6 +42,9 @@ module.exports = grammar({
     $.numeric,
     $._array_start,
     $._dictionary_start,
+    $._unpaired_mark,
+    $._eexec_data,
+    $.data,
   ],
 
   rules: {
@@ -57,7 +60,12 @@ module.exports = grammar({
         $.operator,
         alias($._mark, $.operator),
         $.literal,
+        $._eexec,
+        $.data,
       ),
+
+    // ~keep What follows `eexec` in a Type 1 font is encrypted and is not PostScript text.
+    _eexec: ($) => prec.right(seq(alias("eexec", $.operator), optional(alias($._eexec_data, $.data)))),
 
     // ~keep `[`, `]`, `<<` and `>>` are ordinary operators: `{ [ } bind`, `{ ] } forall` and
     // ~keep `[ ... pdfmark` are legal. The scanner looks ahead for the partner: a balanced pair is a
@@ -66,14 +74,17 @@ module.exports = grammar({
     procedure: ($) => seq("{", repeat($._element), "}"),
     dictionary: ($) => seq(alias($._dictionary_start, "<<"), repeat($._element), ">>"),
 
-    _mark: (_) => prec(-1, choice("[", "]", "<<", ">>")),
+    _mark: ($) => prec(-1, choice("[", "]", "<<", ">>", $._unpaired_mark)),
 
     // ~keep A name is any run of regular characters: everything but white space and delimiters.
     operator: (_) => /[^ \t\r\n\f\x00\x04()<>\[\]{}\/%]+/,
     // ~keep Modified by tree-sitter-language-pack (see NOTICE): upstream lexed the
     // ~keep literal as one token; the `name` child is the name without its leading slash.
     literal: ($) =>
-      seq(/\/\/?/, optional(field("name", alias(token.immediate(/[^ \t\r\n\f\x00\x04()<>\[\]{}\/%]+/), $.name)))),
+      seq(
+        /\/\/?/,
+        optional(field("name", alias(token.immediate(prec(1, /[^ \t\r\n\f\x00\x04()<>\[\]{}\/%]+/)), $.name))),
+      ),
 
     string: ($) =>
       choice(
@@ -85,5 +96,8 @@ module.exports = grammar({
     escape_sequence: (_) => choice(/\\[0-9]{1,3}/, /\\[^0-9]/),
 
     comment: (_) => /%[^\r\n\f]*/,
+
+    // ~keep The PJL wrapper of a printer job: the universal exit sequence and the commands that follow it.
+    job_control: (_) => /\x1b%-12345X([ \t\r\n]*@PJL[^\r\n]*)*/,
   },
 });

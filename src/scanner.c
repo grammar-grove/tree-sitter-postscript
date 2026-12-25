@@ -48,6 +48,9 @@ enum TokenType {
     NUMERIC,
     ARRAY_START,
     DICTIONARY_START,
+    UNPAIRED_MARK,
+    EEXEC_DATA,
+    DATA,
 };
 
 /**
@@ -57,6 +60,10 @@ enum TokenType {
 
 typedef struct ScannerState {
     int paren_level;
+    // ~keep The number of `[` or `<<` still ahead that an earlier look ahead showed to have no partner, so
+    // ~keep that a run of unclosed marks is read once instead of once for each mark.
+    uint32_t unpaired_arrays;
+    uint32_t unpaired_dictionaries;
 } ScannerState;
 
 /**
@@ -146,9 +153,10 @@ static bool document_structure_comment(TSLexer *lexer) {
 
 static bool literal_string(TSLexer *lexer, ScannerState *state) {
     for (bool has_content = false;; has_content = true) {
-        // We are done if the end of file is reached
+        // ~keep An unclosed string keeps its content, so that its closer is missing rather than the text being
+        // ~keep read again from every later parenthesis.
         if (lexer->eof(lexer))
-            return false;
+            return has_content;
 
         switch (lexer->lookahead) {
         case U'\\':
@@ -241,23 +249,7 @@ static bool at_delimiter(TSLexer *lexer) { return lexer->eof(lexer) || isdelimit
  * number must reach a delimiter.
  */
 
-static bool numeric(TSLexer *lexer) {
-    bool has_sign = false;
-    unsigned base = 0;
-    unsigned count = 0;
-
-    if ((lexer->lookahead == '+') || (lexer->lookahead == '-')) {
-        lexer->advance(lexer, false);
-        has_sign = true;
-    }
-
-    while (is_digit(lexer->lookahead)) {
-        if (base <= 36)
-            base = (base * 10) + (lexer->lookahead - '0');
-        lexer->advance(lexer, false);
-        count++;
-    }
-
+static bool numeric_tail(TSLexer *lexer, bool has_sign, unsigned base, unsigned count) {
     if (lexer->lookahead == '#') {
         if (has_sign || (count == 0) || (base < 2) || (base > 36))
             return false;
@@ -282,6 +274,26 @@ static bool numeric(TSLexer *lexer) {
     }
 
     return at_delimiter(lexer);
+}
+
+static bool numeric(TSLexer *lexer) {
+    bool has_sign = false;
+    unsigned base = 0;
+    unsigned count = 0;
+
+    if ((lexer->lookahead == '+') || (lexer->lookahead == '-')) {
+        lexer->advance(lexer, false);
+        has_sign = true;
+    }
+
+    while (is_digit(lexer->lookahead)) {
+        if (base <= 36)
+            base = (base * 10) + (lexer->lookahead - '0');
+        lexer->advance(lexer, false);
+        count++;
+    }
+
+    return numeric_tail(lexer, has_sign, base, count);
 }
 
 /**
@@ -332,7 +344,10 @@ static bool is_pdfmark(TSLexer *lexer) {
  * procedure. Brackets nest; `{ }` hide what they contain.
  */
 
-static bool has_partner(TSLexer *lexer, bool dictionary) {
+static bool has_partner(TSLexer *lexer, bool dictionary, uint32_t *unpaired) {
+    bool brace_seen = false;
+    unsigned openers = 0; // openers of the same kind that are still open and follow each other directly
+    unsigned seen = 0;    // all openers of the same kind after this one and before the first brace
     unsigned braces = 0;
     unsigned brackets = 0;
     unsigned dictionaries = 0;
@@ -365,30 +380,47 @@ static bool has_partner(TSLexer *lexer, bool dictionary) {
                 lexer->advance(lexer, false);
             break;
         case '{':
+            brace_seen = true;
             braces++;
             break;
         case '}':
-            if (braces == 0)
+            if (braces == 0) {
+                *unpaired = openers;
                 return false;
+            }
             braces--;
             break;
         case '[':
-            if (braces == 0)
+            if (braces == 0) {
+                if (!dictionary && !brace_seen) {
+                    if (seen == brackets && openers == seen)
+                        openers++;
+                    seen++;
+                }
                 brackets++;
+            }
             break;
         case ']':
             if (braces > 0)
                 break;
-            if (brackets > 0)
+            if (brackets > 0) {
                 brackets--;
-            else
+                if (!dictionary && openers > brackets)
+                    openers = brackets;
+            } else
                 return !dictionary;
             break;
         case '<':
             if (lexer->lookahead == '<') {
                 lexer->advance(lexer, false);
-                if (braces == 0)
+                if (braces == 0) {
+                    if (dictionary && !brace_seen) {
+                        if (seen == dictionaries && openers == seen)
+                            openers++;
+                        seen++;
+                    }
                     dictionaries++;
+                }
             } else {
                 // A hexadecimal or ASCII85 string, the latter ending in `~>`.
                 if (lexer->lookahead == '~') {
@@ -408,9 +440,11 @@ static bool has_partner(TSLexer *lexer, bool dictionary) {
             lexer->advance(lexer, false);
             if (braces > 0)
                 break;
-            if (dictionaries > 0)
+            if (dictionaries > 0) {
                 dictionaries--;
-            else if (dictionary && brackets == 0)
+                if (dictionary && openers > dictionaries)
+                    openers = dictionaries;
+            } else if (dictionary && brackets == 0)
                 return true;
             break;
         default:
@@ -418,7 +452,142 @@ static bool has_partner(TSLexer *lexer, bool dictionary) {
         }
     }
 
+    *unpaired = openers;
     return false;
+}
+
+/**
+ * Report whether the mark that was just consumed has a partner. A mark without one is still returned as a token,
+ * so that what the look ahead learned is kept.
+ */
+
+static bool mark_start(TSLexer *lexer, bool dictionary, uint32_t *unpaired, enum TokenType paired) {
+    lexer->mark_end(lexer);
+    lexer->result_symbol = UNPAIRED_MARK;
+
+    if (*unpaired > 0) {
+        (*unpaired)--;
+        return true;
+    }
+
+    if (has_partner(lexer, dictionary, unpaired))
+        lexer->result_symbol = paired;
+
+    return true;
+}
+
+static bool is_hex(int32_t ch) {
+    return is_digit(ch) || (ch >= 'a' && ch <= 'f') || (ch >= 'A' && ch <= 'F');
+}
+
+// Bytes that are not valid UTF-8 reach the scanner as -1.
+static bool is_binary(int32_t ch) { return ch < 0 || ch >= 128 || (ch < 32 && !is_space(ch)); }
+
+/**
+ * Consume `word` if the input continues with it.
+ */
+
+static bool match_word(TSLexer *lexer, const char *word) {
+    for (; *word; word++) {
+        if (lexer->eof(lexer) || lexer->lookahead != *word)
+            return false;
+        lexer->advance(lexer, false);
+    }
+
+    return true;
+}
+
+/**
+ * Scan the encrypted text that follows `eexec`. In the hexadecimal form it is every following line made of
+ * hexadecimal digits; in the binary form it runs up to `cleartomark`.
+ */
+
+static bool eexec_data(TSLexer *lexer) {
+    unsigned count = 0;
+    unsigned base = 0; // the value of the leading decimal digits, as `numeric` keeps it
+    bool decimal = true;
+
+    lexer->result_symbol = EEXEC_DATA;
+
+    while (count < 8 && is_hex(lexer->lookahead)) {
+        decimal = decimal && is_digit(lexer->lookahead);
+        if (decimal && base <= 36)
+            base = (base * 10) + (lexer->lookahead - '0');
+        lexer->advance(lexer, false);
+        count++;
+    }
+
+    // ~keep The cipher text starts with four bytes that are either all hexadecimal digits or binary.
+    if (count < 8) {
+        int32_t ch = lexer->lookahead;
+
+        // The lexer cannot go back, so a number read while looking is returned from here.
+        if (count > 0 && decimal) {
+            lexer->result_symbol = NUMERIC;
+            return numeric_tail(lexer, false, base, count);
+        }
+
+        if (count >= 4 || lexer->eof(lexer) || (ch >= 32 && ch < 127) || is_space(ch))
+            return false;
+
+        while (!lexer->eof(lexer)) {
+            if (lexer->lookahead == 'c') {
+                lexer->mark_end(lexer);
+                if (match_word(lexer, "cleartomark"))
+                    return true;
+            } else {
+                lexer->advance(lexer, false);
+            }
+        }
+
+        lexer->mark_end(lexer);
+        return true;
+    }
+
+    bool found = false;
+
+    while (!lexer->eof(lexer) && (is_hex(lexer->lookahead) || is_space(lexer->lookahead))) {
+        if (lexer->lookahead == '\r' || lexer->lookahead == '\n') {
+            lexer->mark_end(lexer);
+            found = true;
+        }
+        lexer->advance(lexer, false);
+    }
+
+    if (lexer->eof(lexer)) {
+        lexer->mark_end(lexer);
+        found = true;
+    }
+
+    return found;
+}
+
+/**
+ * Scan an XMP packet, which a program reads from its own file. The lexer is on the `?` of `<?xpacket begin`.
+ */
+
+static bool xmp_packet(TSLexer *lexer) {
+    if (!match_word(lexer, "?xpacket begin"))
+        return false;
+
+    while (!lexer->eof(lexer)) {
+        if (lexer->lookahead != '<') {
+            lexer->advance(lexer, false);
+        } else {
+            lexer->advance(lexer, false);
+            if (match_word(lexer, "?xpacket end")) {
+                skip_past(lexer, '>');
+                if (!lexer->eof(lexer))
+                    lexer->advance(lexer, false);
+                lexer->mark_end(lexer);
+                return true;
+            }
+        }
+    }
+
+    // A packet that is never closed is data to the end, which is read once.
+    lexer->mark_end(lexer);
+    return true;
 }
 
 /**
@@ -430,6 +599,8 @@ void *tree_sitter_postscript_external_scanner_create() {
 
     if (state) {
         state->paren_level = 0;
+        state->unpaired_arrays = 0;
+        state->unpaired_dictionaries = 0;
     }
 
     return state;
@@ -467,6 +638,8 @@ void tree_sitter_postscript_external_scanner_deserialize(void *payload, const ch
     // Initialize the structure since the deserialization function will
     // sometimes also be called with length set to zero.
     state->paren_level = 0;
+    state->unpaired_arrays = 0;
+    state->unpaired_dictionaries = 0;
 
     // Deserialize the scanner state.
     if (length >= sizeof(ScannerState)) {
@@ -488,6 +661,20 @@ bool tree_sitter_postscript_external_scanner_scan(void *payload, TSLexer *lexer,
         return literal_string(lexer, state);
     }
 
+    // ~keep Every token is valid during error recovery, where nothing may be swallowed as data.
+    if (valid_symbols[EEXEC_DATA] && !valid_symbols[LITERAL_STRING]) {
+        bool new_line = false;
+
+        while (!lexer->eof(lexer) && is_space(lexer->lookahead)) {
+            new_line = new_line || lexer->lookahead == '\r' || lexer->lookahead == '\n';
+            lexer->advance(lexer, true);
+        }
+
+        // The cipher text starts on a line of its own.
+        if (new_line && !lexer->eof(lexer) && (is_hex(lexer->lookahead) || is_binary(lexer->lookahead)))
+            return eexec_data(lexer);
+    }
+
     bool line_start = skip_whitespace(lexer);
 
     if (lexer->eof(lexer))
@@ -499,22 +686,21 @@ bool tree_sitter_postscript_external_scanner_scan(void *payload, TSLexer *lexer,
         return line_start && valid_symbols[DOCUMENT_STRUCTURE_COMMENT] && document_structure_comment(lexer);
     }
 
-    // Without a partner the mark is left to the internal lexer, as an operator.
     if (lexer->lookahead == '[' && valid_symbols[ARRAY_START]) {
         lexer->advance(lexer, false);
-        lexer->mark_end(lexer);
-        lexer->result_symbol = ARRAY_START;
-        return has_partner(lexer, false);
+        return mark_start(lexer, false, &state->unpaired_arrays, ARRAY_START);
     }
 
-    if (lexer->lookahead == '<' && valid_symbols[DICTIONARY_START]) {
+    if (lexer->lookahead == '<' && (valid_symbols[DICTIONARY_START] || valid_symbols[DATA])) {
         lexer->advance(lexer, false);
-        if (lexer->lookahead != '<')
+        if (lexer->lookahead == '?' && valid_symbols[DATA]) {
+            lexer->result_symbol = DATA;
+            return xmp_packet(lexer);
+        }
+        if (lexer->lookahead != '<' || !valid_symbols[DICTIONARY_START])
             return false;
         lexer->advance(lexer, false);
-        lexer->mark_end(lexer);
-        lexer->result_symbol = DICTIONARY_START;
-        return has_partner(lexer, true);
+        return mark_start(lexer, true, &state->unpaired_dictionaries, DICTIONARY_START);
     }
 
     if (valid_symbols[HEXADECIMAL_STRING] && !valid_symbols[NUMERIC]) {

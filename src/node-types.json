@@ -12,6 +12,10 @@
           "named": true
         },
         {
+          "type": "data",
+          "named": true
+        },
+        {
           "type": "dictionary",
           "named": true
         },
@@ -48,6 +52,10 @@
       "types": [
         {
           "type": "array",
+          "named": true
+        },
+        {
+          "type": "data",
           "named": true
         },
         {
@@ -88,6 +96,10 @@
       "types": [
         {
           "type": "array",
+          "named": true
+        },
+        {
+          "type": "data",
           "named": true
         },
         {
@@ -157,6 +169,10 @@
       "types": [
         {
           "type": "array",
+          "named": true
+        },
+        {
+          "type": "data",
           "named": true
         },
         {
@@ -259,12 +275,21 @@
     "extra": true
   },
   {
+    "type": "data",
+    "named": true
+  },
+  {
     "type": "document_structure_comment",
     "named": true
   },
   {
     "type": "hexadecimal_string",
     "named": true
+  },
+  {
+    "type": "job_control",
+    "named": true,
+    "extra": true
   },
   {
     "type": "literal_string",

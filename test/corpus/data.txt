@@ -1,0 +1,106 @@
+==================
+eexec text in hexadecimal
+==================
+
+currentfile eexec
+d9d66f633b846a989b9974b0179fc6cc445bc7a3
+0000000000000000
+cleartomark
+
+---
+
+(document
+  (operator)
+  (operator)
+  (data)
+  (operator))
+
+==================
+eexec in a procedure and before a number
+==================
+
+{ currentfile eexec } /eexec
+eexec
+12 pop
+
+---
+
+(document
+  (procedure
+    (operator)
+    (operator))
+  (literal
+    (name))
+  (operator)
+  (numeric)
+  (operator))
+
+==================
+XMP packet read by the program
+==================
+
+[ /Metadata ReadByPDFMark
+<?xpacket begin="" id="x"?>
+<x:xmpmeta xmlns:x="adobe:ns:meta/"/>
+<?xpacket end="w"?>
+[ /Catalog pdfmark
+
+---
+
+(document
+  (operator)
+  (literal
+    (name))
+  (operator)
+  (data)
+  (operator)
+  (literal
+    (name))
+  (operator))
+
+==================
+PJL wrapper
+==================
+
+%-12345X@PJL JOB NAME="x"
+@PJL ENTER LANGUAGE = POSTSCRIPT
+%!PS
+showpage
+%-12345X
+
+---
+
+(document
+  (job_control)
+  (document_structure_comment)
+  (operator)
+  (job_control))
+
+==================
+a run of marks without partners
+==================
+
+[ [ << << [ ] >>
+
+---
+
+(document
+  (operator)
+  (operator)
+  (operator)
+  (dictionary
+    (array)))
+
+==================
+numbers after eexec on a new line
+==================
+
+eexec
+1.5 16#ff
+
+---
+
+(document
+  (operator)
+  (numeric)
+  (numeric))
