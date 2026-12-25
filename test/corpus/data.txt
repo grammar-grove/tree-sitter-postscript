@@ -104,3 +104,18 @@ eexec
   (operator)
   (numeric)
   (numeric))
+
+==================
+brackets in an XMP packet do not unpair later arrays
+==================
+
+[ <?xpacket begin="" id="x"?> [ <?xpacket end="w"?>
+[ 1 ]
+
+---
+
+(document
+  (operator)
+  (data)
+  (array
+    (numeric)))

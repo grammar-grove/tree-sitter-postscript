@@ -12,7 +12,7 @@
     }
   ],
   "metadata": {
-    "version": "0.2.0",
+    "version": "0.2.1",
     "license": "BSD-2-Clause AND MIT",
     "description": "PostScript grammar for tree-sitter",
     "authors": [{ "name": "Stefan Möding", "email": "stm@kill-9.net" }],

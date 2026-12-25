@@ -590,6 +590,17 @@ static bool xmp_packet(TSLexer *lexer) {
     return true;
 }
 
+// ~keep A look ahead reads through data as if it were PostScript, so the marks it counted as unpaired may
+// ~keep include bytes of the data. Once the data is reached the count is dropped and later marks look again.
+static bool after_data(ScannerState *state, bool found) {
+    if (found) {
+        state->unpaired_arrays = 0;
+        state->unpaired_dictionaries = 0;
+    }
+
+    return found;
+}
+
 /**
  * The public interface used by the tree-sitter parser
  */
@@ -671,8 +682,11 @@ bool tree_sitter_postscript_external_scanner_scan(void *payload, TSLexer *lexer,
         }
 
         // The cipher text starts on a line of its own.
-        if (new_line && !lexer->eof(lexer) && (is_hex(lexer->lookahead) || is_binary(lexer->lookahead)))
-            return eexec_data(lexer);
+        if (new_line && !lexer->eof(lexer) && (is_hex(lexer->lookahead) || is_binary(lexer->lookahead))) {
+            bool found = eexec_data(lexer);
+            // A number read while looking for data is not data.
+            return lexer->result_symbol == EEXEC_DATA ? after_data(state, found) : found;
+        }
     }
 
     bool line_start = skip_whitespace(lexer);
@@ -695,7 +709,7 @@ bool tree_sitter_postscript_external_scanner_scan(void *payload, TSLexer *lexer,
         lexer->advance(lexer, false);
         if (lexer->lookahead == '?' && valid_symbols[DATA]) {
             lexer->result_symbol = DATA;
-            return xmp_packet(lexer);
+            return after_data(state, xmp_packet(lexer));
         }
         if (lexer->lookahead != '<' || !valid_symbols[DICTIONARY_START])
             return false;
